@@ -17,6 +17,12 @@ const int TABLE_SIZE = 256;        // Wavetable size
 const int MIDI_CHANNEL = 1;        // Listen on MIDI channel 1
 const float PITCH_BEND_RANGE = 2;  // Semitones (+/-)
 
+// MIDI CC mapping for waveform levels
+const uint8_t CC_LEVEL_SINE = 20;
+const uint8_t CC_LEVEL_SQUARE = 21;
+const uint8_t CC_LEVEL_TRIANGLE = 22;
+const uint8_t CC_LEVEL_SAW = 23;
+
 // Waveform types
 enum Waveform {
   SINE,
@@ -59,6 +65,7 @@ float midiNoteToFrequency(int note);
 void handleNoteOn(byte note, byte velocity);
 void handleNoteOff(byte note);
 void handlePitchBend(byte lsb, byte msb);
+void handleControlChange(byte controller, byte value);
 void updateOscillatorFrequency();
 void printWaveformLevels();
 void setSoloWaveform(Waveform waveform);
@@ -107,6 +114,7 @@ void setup() {
   Serial.println("USB MIDI Input on Channel 1");
   Serial.println("** Set Tools > USB Type > Serial + MIDI **");
   Serial.println("** Oscillator always running - MIDI changes pitch only **");
+  Serial.println("MIDI CC Levels: CC20=Sine, CC21=Square, CC22=Triangle, CC23=Saw");
   Serial.println("Commands:");
   Serial.println("  f<freq>      - Set base frequency (e.g., f440)");
   Serial.println("  w<type>      - Solo waveform: 0=sine, 1=square, 2=triangle, 3=sawtooth");
@@ -145,6 +153,10 @@ void loop() {
 
         case usbMIDI.PitchBend:
           handlePitchBend(usbMIDI.getData1(), usbMIDI.getData2());
+          break;
+
+        case usbMIDI.ControlChange:
+          handleControlChange(usbMIDI.getData1(), usbMIDI.getData2());
           break;
       }
     }
@@ -321,6 +333,33 @@ void handlePitchBend(byte lsb, byte msb) {
   Serial.print(" (" );
   Serial.print(((pitchBendValue - 8192) / 8192.0) * PITCH_BEND_RANGE);
   Serial.println(" semitones)");
+}
+
+void handleControlChange(byte controller, byte value) {
+  // Expand MIDI 7-bit value (0..127) to 8-bit level (0..255).
+  uint8_t level = (value << 1) | (value >> 6);
+
+  switch (controller) {
+    case CC_LEVEL_SINE:
+      waveformLevels[SINE] = level;
+      break;
+    case CC_LEVEL_SQUARE:
+      waveformLevels[SQUARE] = level;
+      break;
+    case CC_LEVEL_TRIANGLE:
+      waveformLevels[TRIANGLE] = level;
+      break;
+    case CC_LEVEL_SAW:
+      waveformLevels[SAWTOOTH] = level;
+      break;
+    default:
+      return;
+  }
+
+  Serial.print("CC ");
+  Serial.print(controller);
+  Serial.print(" -> level ");
+  Serial.println(level);
 }
 
 void printWaveformLevels() {
